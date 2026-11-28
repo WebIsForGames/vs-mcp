@@ -40,7 +40,7 @@ Tool results (paths, function and module names, breakpoint conditions, build err
 
 - `notDebugging`: normal before debugging starts; binding happens when the module loads.
 - `bound`: `boundLines` shows where the debugger placed the breakpoint. It can be later than the requested line (blank line, declaration without code); stops then report the bound line.
-- `unbound` while debugging: the module is not loaded yet (a DLL loaded later), there is no PDB, the build is optimized Release, or the source does not match the binary. Suggest the Debug configuration and a rebuild; see Optimized code.
+- `unbound` while debugging: the module is not loaded yet (a DLL loaded later), there is no PDB, the build is optimized Release, or the source does not match the binary. For optimized code see Optimized code; otherwise suggest a rebuild.
 
 ## Optimized code
 
@@ -50,11 +50,11 @@ In an optimized build (usually Release) the debugger follows the code the optimi
 - Breakpoints: `unbound` on a line with code, `boundLines` after the requested line even though it has code (sometimes in the next function), or a breakpoint in a loop that stops fewer times than the loop runs.
 - Call stack: `[Inline Frame]` at the start of `function` marks a function inlined into its caller.
 
-Then suggest, in this order:
+Real projects are debugged in their optimized configuration: a Debug build is too slow and too large, and compiler options come from the build system. So do not suggest switching to Debug or changing project or file settings. Suggest `#pragma optimize` in the .cpp file under investigation instead:
 
-1. The Debug configuration: the user switches it in Visual Studio, and `vs_start_debugging` rebuilds.
-2. If the bug shows only in the optimized build: `#pragma optimize("", off)` before the functions under investigation and `#pragma optimize("", on)` after them, outside any function. The rest of the build stays optimized; these functions are compiled without optimization and not inlined, so breakpoints bind to their lines and their variables read correctly. Edit the user's code only with their consent, and remove the pragmas when finished.
-3. Without editing code: the user sets Optimization to Disabled (/Od) in the properties of one .cpp file for that configuration. Every function in the file is then unoptimized.
+- `#pragma optimize("", off)` right after the last `#include`, and `#pragma optimize("", on)` at the end of the file.
+- The rest of the build stays optimized. The functions of that file are compiled without optimization and not inlined, so breakpoints bind to their lines and their variables read correctly.
+- Edit the user's code only with their consent, rebuild with `vs_start_debugging`, and remove the pragmas when finished.
 
 ## Exceptions, __debugbreak and assert
 
