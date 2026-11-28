@@ -1,4 +1,5 @@
 using EnvDTE;
+using EnvDTE80;
 using ModelContextProtocol;
 using VsDebugMcp.Com;
 
@@ -92,6 +93,7 @@ public sealed class VsSession(StaComDispatcher sta)
                 moniker.ProcessId,
                 moniker.ProductYear!,
                 ComValue.NullIfEmpty(dte.Solution.FullName),
+                Configuration(dte),
                 DebuggerText.Mode(dte.Debugger.CurrentMode),
                 selected,
                 Error: null);
@@ -102,9 +104,16 @@ public sealed class VsSession(StaComDispatcher sta)
                 moniker.ProcessId,
                 moniker.ProductYear!,
                 Solution: null,
+                Configuration: null,
                 Mode: null,
                 selected,
                 ComErrors.ToToolError(ex, moniker).Message);
         }
     }
+
+    // The active solution configuration and platform, e.g. Release|x64.
+    private static string? Configuration(DTE dte) =>
+        ComValue.Try(() => dte.Solution.IsOpen && dte.Solution.SolutionBuild.ActiveConfiguration is SolutionConfiguration2 configuration
+            ? $"{configuration.Name}|{configuration.PlatformName}"
+            : null);
 }

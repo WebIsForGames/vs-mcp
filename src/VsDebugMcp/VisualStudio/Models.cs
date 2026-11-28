@@ -4,6 +4,7 @@ public sealed record InstanceInfo(
     int ProcessId,
     string Version,
     string? Solution,
+    string? Configuration,
     string? Mode,
     bool Selected,
     string? Error);

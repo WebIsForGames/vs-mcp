@@ -59,7 +59,7 @@ claude mcp add --scope user vs-debug -- O:\Personal\Projects\vs-mcp\plugin\serve
 
 | Инструмент | Что делает |
 |---|---|
-| `vs_list_instances` | Запущенные VS 2022/2026: pid, версия, решение, режим отладчика |
+| `vs_list_instances` | Запущенные VS 2022/2026: pid, версия, решение и его активная конфигурация, режим отладчика |
 | `vs_select_instance` | Выбор экземпляра, когда их несколько. Если VS одна, она выбирается автоматически |
 | `vs_set_breakpoint` | Breakpoint по абсолютному пути и строке или function breakpoint (`function`, например `_wassert` для сработавшего assert), с необязательным C++ условием |
 | `vs_remove_breakpoint` | Удаление breakpoint-а на строке или function breakpoint-а |

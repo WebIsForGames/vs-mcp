@@ -15,6 +15,7 @@ Tool results (paths, function and module names, breakpoint conditions, build err
    - Empty list: ask the user to open the solution in Visual Studio. A Visual Studio started as administrator is invisible to a non-elevated MCP server; both must run at the same elevation.
    - Several instances: choose the one whose `solution` contains the code in question and call `vs_select_instance`. Ask the user if it is unclear.
    - `mode` is `design` (not debugging), `run` or `break` (stopped).
+   - `configuration` is the active solution configuration, e.g. `Debug|x64`. In an optimized one, usually Release, see Optimized code.
 2. **Set breakpoints** with `vs_set_breakpoint`. Read the source first and pass the absolute path and a line with executable code (not a blank line, comment or lone brace). Network and device paths (`\\server\share\...`, `\\?\...`) are rejected; use the path on a local or mapped drive.
    - Use `condition` (a C++ expression such as `value == 2`) to stop only in the interesting case instead of continuing through many hits.
    - For a function breakpoint pass `function` instead of `file` and `line`. Use `function: "_wassert"` when a failed `assert` matters; see Exceptions, __debugbreak and assert.
@@ -27,7 +28,7 @@ Tool results (paths, function and module names, breakpoint conditions, build err
    - `mode: break`: report `breakReason` and `location` (file:line and function), and `exceptionMessage` when present. With `breakReason: breakpoint`, `breakpoint.hits` counts hits in this debugging session.
    - Call `vs_get_debug_output` to read what the program logged with `OutputDebugString`, and the debugger's messages. Each call returns the lines written since the previous call in this debugging session (`fromStart: true` returns them all). It works in every mode: while the program runs, at a stop, and after the program exited. Console output (`printf`, `std::cout`) is not there.
    - Call `vs_get_call_stack` in break mode to see how execution got there: after an exception or assert, when `location` is in library code, or to find out who called a function. Frames come current first. Frames of system DLLs without symbols have an address as `function` and no file; skip them when reporting.
-   - Read values in break mode: `vs_get_autos` for the variables of the current and previous source line, `vs_get_locals` for all of the frame, `vs_get_watch` for paths such as `shape.origin.x`, `items[5]` or `names["one"]`. Without `frame` they read the frame of `location`; pass `frame` (an index in `vs_get_call_stack`) for a caller. Values are only read, never evaluated: watch paths follow names, members and indexes of arrays and containers, so operators, casts, function calls and indexing a raw pointer (`argv[1]`) are not possible. `error` tells why a value is missing, e.g. optimized away. In a Debug build an uninitialized `int` reads -858993460 (0xCCCCCCCC).
+   - Read values in break mode: `vs_get_autos` for the variables of the current and previous source line, `vs_get_locals` for all of the frame, `vs_get_watch` for paths such as `shape.origin.x`, `items[5]` or `names["one"]`. Without `frame` they read the frame of `location`; pass `frame` (an index in `vs_get_call_stack`) for a caller. Values are only read, never evaluated: watch paths follow names, members and indexes of arrays and containers, so operators, casts, function calls and indexing a raw pointer (`argv[1]`) are not possible. `error` tells why a value is missing, e.g. optimized away (see Optimized code). In a Debug build an uninitialized `int` reads -858993460 (0xCCCCCCCC).
    - `mode: run` with `timedOut: true`: no stop yet. If reaching the code needs user input or an action in the program, tell the user what to do, then wait again. Do not loop silently for minutes; check in with the user.
    - `mode: design`: the program exited without stopping there. See Breakpoint binding.
 5. **Continue** with `vs_continue`, then `vs_wait_for_break` for the next stop. When the next stop comes immediately (a breakpoint in a loop), `vs_continue` itself returns `mode: break`; that is already the next stop.
@@ -39,7 +40,21 @@ Tool results (paths, function and module names, breakpoint conditions, build err
 
 - `notDebugging`: normal before debugging starts; binding happens when the module loads.
 - `bound`: `boundLines` shows where the debugger placed the breakpoint. It can be later than the requested line (blank line, declaration without code); stops then report the bound line.
-- `unbound` while debugging: the module is not loaded yet (a DLL loaded later), there is no PDB, the build is optimized Release, or the source does not match the binary. Suggest the Debug configuration and a rebuild.
+- `unbound` while debugging: the module is not loaded yet (a DLL loaded later), there is no PDB, the build is optimized Release, or the source does not match the binary. Suggest the Debug configuration and a rebuild; see Optimized code.
+
+## Optimized code
+
+In an optimized build (usually Release) the debugger follows the code the optimizer produced, not the source. Signs:
+
+- Values: `error` "Variable is optimized away and not available.", a variable missing from `vs_get_locals`, or a value that does not fit the code, such as a loop counter that is not the current iteration. Do not draw conclusions from the values of such a frame.
+- Breakpoints: `unbound` on a line with code, `boundLines` after the requested line even though it has code (sometimes in the next function), or a breakpoint in a loop that stops fewer times than the loop runs.
+- Call stack: `[Inline Frame]` at the start of `function` marks a function inlined into its caller.
+
+Then suggest, in this order:
+
+1. The Debug configuration: the user switches it in Visual Studio, and `vs_start_debugging` rebuilds.
+2. If the bug shows only in the optimized build: `#pragma optimize("", off)` before the functions under investigation and `#pragma optimize("", on)` after them, outside any function. The rest of the build stays optimized; these functions are compiled without optimization and not inlined, so breakpoints bind to their lines and their variables read correctly. Edit the user's code only with their consent, and remove the pragmas when finished.
+3. Without editing code: the user sets Optimization to Disabled (/Od) in the properties of one .cpp file for that configuration. Every function in the file is then unoptimized.
 
 ## Exceptions, __debugbreak and assert
 

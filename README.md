@@ -59,7 +59,7 @@ Then copy the `plugin/skills/vs-cpp-debug` folder to `%USERPROFILE%\.claude\skil
 
 | Tool | What it does |
 |---|---|
-| `vs_list_instances` | Running VS 2022/2026 instances: pid, version, solution, debugger mode |
+| `vs_list_instances` | Running VS 2022/2026 instances: pid, version, solution and its active configuration, debugger mode |
 | `vs_select_instance` | Picks an instance when several are running. A single VS is selected automatically |
 | `vs_set_breakpoint` | Breakpoint at an absolute path and line, or a function breakpoint (`function`, e.g. `_wassert` for a failed assert), with an optional C++ condition |
 | `vs_remove_breakpoint` | Removes the breakpoint at a line or a function breakpoint |

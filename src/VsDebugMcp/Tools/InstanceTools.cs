@@ -9,7 +9,8 @@ public sealed class InstanceTools(VsSession session)
 {
     [McpServerTool(Name = "vs_list_instances", ReadOnly = true)]
     [Description(
-        "Lists running Visual Studio 2022/2026 instances: pid, version, open solution, debugger mode " +
+        "Lists running Visual Studio 2022/2026 instances: pid, version, open solution, its active configuration " +
+        "(e.g. Debug|x64), debugger mode " +
         "(design = not debugging, run, break) and whether the instance was selected with vs_select_instance. " +
         "When exactly one instance is running, the other tools use it automatically.")]
     public Task<List<InstanceInfo>> ListInstances() => session.ListAsync();
