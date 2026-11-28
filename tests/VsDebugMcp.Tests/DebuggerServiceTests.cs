@@ -30,4 +30,12 @@ public class DebuggerServiceTests
     [InlineData(5000, 1000)]
     public void ClampsOutputLines(int requestedLines, int expectedLines) =>
         Assert.Equal(expectedLines, DebuggerService.ClampOutputLines(requestedLines));
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(0, 0)]
+    [InlineData(3, 3)]
+    [InlineData(10, 3)]
+    public void ClampsVariableDepth(int requestedDepth, int expectedDepth) =>
+        Assert.Equal(expectedDepth, DebuggerService.ClampDepth(requestedDepth));
 }

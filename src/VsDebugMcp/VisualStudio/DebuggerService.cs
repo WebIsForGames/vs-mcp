@@ -13,6 +13,8 @@ public sealed class DebuggerService(VsSession session)
     public const int MaxStackFrames = 100;
     public const int DefaultOutputLines = 100;
     public const int MaxOutputLines = 1000;
+    public const int DefaultVariableDepth = 0;
+    public const int DefaultWatchDepth = 1;
 
     private const int MaxReportedBuildErrors = 10;
     private static readonly TimeSpan WaitPollInterval = TimeSpan.FromMilliseconds(200);
@@ -24,11 +26,16 @@ public sealed class DebuggerService(VsSession session)
     // Visual Studio writes the exception message to the Debug pane up to about 0.4 s after it breaks.
     private static readonly TimeSpan ExceptionMessageTimeout = TimeSpan.FromSeconds(1);
 
+    // Each value read is a call into Visual Studio of 1-5 ms; a single call cannot be cut short.
+    private static readonly TimeSpan VariableReadTime = TimeSpan.FromSeconds(3);
+
     public static TimeSpan ClampWaitTimeout(int seconds) => TimeSpan.FromSeconds(Math.Clamp(seconds, 1, MaxWaitSeconds));
 
     public static int ClampStackFrames(int frames) => Math.Clamp(frames, 1, MaxStackFrames);
 
     public static int ClampOutputLines(int lines) => Math.Clamp(lines, 1, MaxOutputLines);
+
+    public static int ClampDepth(int depth) => Math.Clamp(depth, 0, VariableReader.MaxDepth);
 
     public Task<BreakpointInfo> SetBreakpointAsync(string? file, int? line, string? function, string? condition)
     {
@@ -209,6 +216,28 @@ public sealed class DebuggerService(VsSession session)
         return new DebugOutput(lines, skipped);
     });
 
+    public Task<FrameVariables> GetLocalsAsync(int? frame, int depth) => ReadVariablesAsync("vs_get_locals", frame, (located, reader) =>
+        (reader.ReadAll(Locals(located).Select(local => (local, (string?)null)), ClampDepth(depth)), null));
+
+    public Task<FrameVariables> GetAutosAsync(int? frame, int depth) => ReadVariablesAsync("vs_get_autos", frame, (located, reader) =>
+        SourceLines(located.Location) is { } lines
+            ? (reader.ReadAll(VariableReader.Autos([.. Locals(located)], lines), ClampDepth(depth)), null)
+            : ([], "The frame has no readable source file, so its autos are unknown; use vs_get_locals."));
+
+    public Task<FrameVariables> GetWatchAsync(string[]? paths, int? frame, int depth)
+    {
+        if (paths is not { Length: > 0 and <= VariableReader.MaxWatchPaths })
+        {
+            throw new McpException($"Pass 1 to {VariableReader.MaxWatchPaths} paths, got {paths?.Length ?? 0}.");
+        }
+
+        return ReadVariablesAsync("vs_get_watch", frame, (located, reader) =>
+        {
+            List<IValueNode> locals = [.. Locals(located)];
+            return ([.. paths.Select(path => reader.Watch(locals, path, ClampDepth(depth)))], null);
+        });
+    }
+
     public async Task<DebuggerState> StopAsync(CancellationToken cancellationToken)
     {
         var instance = await session.ResolveAsync();
@@ -296,6 +325,43 @@ public sealed class DebuggerService(VsSession session)
             TransitionPollInterval,
             cancellationToken);
         return state with { ExceptionMessage = message.Message };
+    }
+
+    private Task<FrameVariables> ReadVariablesAsync(
+        string tool,
+        int? index,
+        Func<LocatedFrame, VariableReader, (List<VariableInfo> Variables, string? Note)> read) => session.RunAsync(vs =>
+    {
+        var debugger = vs.Dte.Debugger;
+        RequireBreakMode(debugger, tool);
+        var frame = DebuggerSnapshot.Frame(debugger, index) ?? throw new McpException(
+            index is null ? "The debugger reports no current stack frame." : $"There is no frame {index} on the call stack; vs_get_call_stack lists the frames.");
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var reader = new VariableReader(() => elapsed.Elapsed > VariableReadTime);
+        var (variables, note) = read(frame, reader);
+        return new FrameVariables(frame.Location, variables, reader.Incomplete ? true : null, note);
+    });
+
+    private static IEnumerable<IValueNode> Locals(LocatedFrame frame) =>
+        ComValue.Try(() => frame.Frame.Locals) is { } locals ? ExpressionNode.All(locals) : [];
+
+    // The frame's line and the one before it, which the Autos window takes its variables from.
+    private static List<string>? SourceLines(SourceLocation? location)
+    {
+        if (location is not { File: { } file, Line: { } line })
+        {
+            return null;
+        }
+
+        try
+        {
+            var path = SourcePath.Normalize(file);
+            return File.Exists(path) ? [.. File.ReadLines(path).Skip(line - 2).Take(line > 1 ? 2 : 1)] : null;
+        }
+        catch (Exception ex) when (ex is McpException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static void RequireBreakMode(Debugger debugger, string tool)

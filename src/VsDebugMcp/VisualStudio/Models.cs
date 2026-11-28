@@ -35,6 +35,22 @@ public sealed record CallStack(int TotalFrames, List<SourceLocation> Frames);
 /// <param name="SkippedLines">Earlier lines left out to keep within maxLines.</param>
 public sealed record DebugOutput(List<string> Lines, int SkippedLines, string? Note = null);
 
+/// <param name="Value">The value as the Locals window shows it, cut to 500 characters.</param>
+/// <param name="Error">Why there is no value, e.g. "Variable is optimized away and not available.".</param>
+/// <param name="Members">Members down to the requested depth, at most 50 per level, without natvis members such as [allocator].</param>
+/// <param name="TotalMembers">How many members the debugger has, natvis ones included, when not all are in <paramref name="Members"/>.</param>
+public sealed record VariableInfo(
+    string Name,
+    string? Type,
+    string? Value,
+    string? Error = null,
+    List<VariableInfo>? Members = null,
+    int? TotalMembers = null);
+
+/// <param name="Frame">The stack frame the variables belong to.</param>
+/// <param name="Incomplete">True when reading stopped after 3 s; ask for less depth or use vs_get_watch.</param>
+public sealed record FrameVariables(SourceLocation? Frame, List<VariableInfo> Variables, bool? Incomplete = null, string? Note = null);
+
 /// <param name="Mode">"design" (not debugging), "run" or "break".</param>
 /// <param name="BreakReason">Why the debugger stopped, e.g. "breakpoint", "exceptionThrown", "step"; break mode only.</param>
 /// <param name="Location">

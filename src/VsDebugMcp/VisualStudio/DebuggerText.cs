@@ -63,11 +63,13 @@ public static partial class DebuggerText
     public static (List<string> Lines, int Skipped) OutputLines(string? output, bool includeNotices, int maxLines)
     {
         var lines = Lines(output).Where(line => !string.IsNullOrWhiteSpace(line) && (includeNotices || !IsNotice(line))).ToList();
-        var kept = lines.TakeLast(maxLines)
-            .Select(line => line.Length > MaxOutputLineLength ? $"{line[..MaxOutputLineLength]}... ({line.Length} characters)" : line)
-            .ToList();
+        var kept = lines.TakeLast(maxLines).Select(line => Cut(line, MaxOutputLineLength)).ToList();
         return (kept, lines.Count - kept.Count);
     }
+
+    /// <summary>The text, or its first <paramref name="maxLength"/> characters and its full length.</summary>
+    public static string Cut(string text, int maxLength) =>
+        text.Length > maxLength ? $"{text[..maxLength]}... ({text.Length} characters)" : text;
 
     private static IEnumerable<string> Lines(string? output) => (output ?? "").Split('\n').Select(line => line.TrimEnd('\r'));
 

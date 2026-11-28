@@ -70,6 +70,9 @@ Then copy the `plugin/skills/vs-cpp-debug` folder to `%USERPROFILE%\.claude\skil
 | `vs_get_state` | Current mode and stop location |
 | `vs_get_call_stack` | Call stack of the current thread in break mode: function, file, line and module of each frame, up to 100 frames |
 | `vs_get_debug_output` | New lines of the Debug output pane: the program's `OutputDebugString` text and debugger messages, up to 1000 lines |
+| `vs_get_locals` | Arguments and local variables of a stack frame, as the Locals window shows them, with members down to a depth |
+| `vs_get_autos` | Variables used on the current and previous source line of a frame, like the Autos window |
+| `vs_get_watch` | Values at variable paths such as `shape.origin.x`, `items[5]`, `names["one"]`, like the Watch window without evaluation |
 | `vs_stop_debugging` | Stops debugging (Shift+F5) |
 
 Debugger modes: `design` (not debugging), `run`, `break`.
@@ -101,14 +104,15 @@ Open the solution in VS and ask Claude, for example: "Set a breakpoint at the st
 - **A failed `assert` does not stop the debugger.** The C runtime shows a dialog in the program instead; a function breakpoint on `_wassert` stops before it.
 - **The exception message comes from the Debug output pane** and follows the VS UI language: automation exposes no other details of native exceptions. A line the program wrote right before the stop can precede it.
 - **Console output is not available.** `printf` and `std::cout` go to the console window; only `OutputDebugString` text reaches the Debug output pane.
-- **Not in the MVP:** inspecting variables, evaluating expressions, call stacks of other threads, stepping, attaching to a process.
+- **Values are read, not evaluated.** `vs_get_watch` follows names, members and indexes of arrays and containers through the debugger's variable tree; operators, casts, function calls and indexing a raw pointer are not supported. Expression evaluation is left out on purpose: in a large project it is slow and can hang VS. Autos are found by the names on the current and previous source line.
+- **Not in the MVP:** evaluating expressions, call stacks of other threads, stepping, attaching to a process.
 
 ## Security
 
 - The server talks only to Claude Code over stdin/stdout and to the local VS over COM. It opens no network ports and makes no network connections itself.
 - The server rejects network paths (`\\server\share\…`) and device paths (`\\?\…`, `\\.\…`) before touching the file: checking a file on someone else's server can send it your Windows credentials. Mapped drives with a drive letter work.
 - `vs_start_debugging` builds and runs the startup project with your privileges, and build events and MSBuild tasks can run any command. Debug only trusted solutions; debug other people's projects in a separate virtual machine. Do not run VS as administrator.
-- Tool results go to Claude: solution and file paths, process, function and module names, breakpoint conditions, build error text, exception messages, the program's debug output. Do not use the server with code that must not be sent to your model provider.
+- Tool results go to Claude: solution and file paths, process, function and module names, breakpoint conditions, build error text, exception messages, the program's debug output, variable values. Do not use the server with code that must not be sent to your model provider.
 - NuGet package versions and hashes are pinned by the lock file, see [Build](#build).
 
 ## Layout
