@@ -1,3 +1,4 @@
+using ModelContextProtocol;
 using VsDebugMcp.VisualStudio;
 
 namespace VsDebugMcp.Tests;
@@ -38,4 +39,14 @@ public class DebuggerServiceTests
     [InlineData(10, 3)]
     public void ClampsVariableDepth(int requestedDepth, int expectedDepth) =>
         Assert.Equal(expectedDepth, DebuggerService.ClampDepth(requestedDepth));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(21)]
+    public async Task RejectsWatchPathCountsOutOfRange(int count)
+    {
+        // The count is checked before Visual Studio is involved, so no session is needed.
+        var error = await Assert.ThrowsAsync<McpException>(() => new DebuggerService(null!).GetWatchAsync([.. Enumerable.Repeat("x", count)], null, 1));
+        Assert.Equal($"Pass 1 to 20 paths, got {count}.", error.Message);
+    }
 }
