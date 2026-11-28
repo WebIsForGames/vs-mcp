@@ -31,6 +31,10 @@ public sealed record BreakpointHit(string? File, int? Line, string? Function, in
 /// <param name="Frames">The current frame first, then its callers.</param>
 public sealed record CallStack(int TotalFrames, List<SourceLocation> Frames);
 
+/// <param name="Lines">Debug output pane lines, oldest first.</param>
+/// <param name="SkippedLines">Earlier lines left out to keep within maxLines.</param>
+public sealed record DebugOutput(List<string> Lines, int SkippedLines, string? Note = null);
+
 /// <param name="Mode">"design" (not debugging), "run" or "break".</param>
 /// <param name="BreakReason">Why the debugger stopped, e.g. "breakpoint", "exceptionThrown", "step"; break mode only.</param>
 /// <param name="Location">

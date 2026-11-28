@@ -47,6 +47,17 @@ public sealed class ExecutionTools(DebuggerService debugger)
         [Description("Frames to return, 1-100. Default 20.")] int maxFrames = DebuggerService.DefaultStackFrames) =>
         debugger.GetCallStackAsync(maxFrames);
 
+    [McpServerTool(Name = "vs_get_debug_output", ReadOnly = true)]
+    [Description(
+        "Returns the lines written to the Visual Studio Debug output pane since the previous call in this debugging session: " +
+        "the program's OutputDebugString text and debugger messages such as exceptions. Works in any mode; after the program " +
+        "exits, the last session's output stays readable. Console output (printf, std::cout) is not there.")]
+    public Task<DebugOutput> GetDebugOutput(
+        [Description("Return all lines of this debugging session instead of only the new ones.")] bool fromStart = false,
+        [Description("Keep module load, thread exit and program exit notices.")] bool includeNotices = false,
+        [Description("Most recent lines to return, 1-1000. Default 100.")] int maxLines = DebuggerService.DefaultOutputLines) =>
+        debugger.GetDebugOutputAsync(fromStart, includeNotices, maxLines);
+
     [McpServerTool(Name = "vs_stop_debugging", Destructive = true)]
     [Description("Stops debugging (like Shift+F5); a launched program is terminated.")]
     public Task<DebuggerState> StopDebugging(CancellationToken cancellationToken = default) =>

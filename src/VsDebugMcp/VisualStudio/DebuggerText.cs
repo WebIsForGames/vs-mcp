@@ -12,7 +12,9 @@ public static partial class DebuggerText
     public const string ExceptionThrown = "exceptionThrown";
     public const string ExceptionNotHandled = "exceptionNotHandled";
 
-    private const int MaxExceptionMessageLines = 4;
+    // Visual Studio writes at most two lines for a stop: e.g. the first chance and the unhandled exception line.
+    private const int MaxExceptionMessageLines = 2;
+    private const int MaxOutputLineLength = 1000;
 
     public static string Mode(dbgDebugMode mode) => mode switch
     {
@@ -36,18 +38,40 @@ public static partial class DebuggerText
     }
 
     /// <summary>
-    /// Picks the exception message from Debug pane text written since the program resumed: its last lines,
-    /// without module load and exit notices. Visual Studio writes the message there as it breaks.
+    /// Picks the exception message from Debug pane text written since the program resumed. Visual Studio writes the
+    /// message there as it breaks and ends it with a blank line, so the message is the last block of lines before
+    /// that blank line, without module load and exit notices. Complete is false until the blank line is written;
+    /// Message then holds the last lines so far. Output the program wrote right before can open the block.
     /// </summary>
-    public static string? ExceptionMessage(string? output)
+    public static (string? Message, bool Complete) ExceptionMessage(string? output)
     {
-        var lines = (output ?? "").Split('\n')
-            .Select(line => line.TrimEnd('\r'))
-            .Where(line => !string.IsNullOrWhiteSpace(line) && !ModuleNotice().IsMatch(line) && !ExitNotice().IsMatch(line))
-            .TakeLast(MaxExceptionMessageLines)
+        var lines = Lines(output).Where(line => !IsNotice(line)).ToList();
+        var complete = lines.Count >= 2 && string.IsNullOrWhiteSpace(lines[^1]) && string.IsNullOrWhiteSpace(lines[^2]);
+        var block = Enumerable.Reverse(lines)
+            .SkipWhile(string.IsNullOrWhiteSpace)
+            .TakeWhile(line => !string.IsNullOrWhiteSpace(line))
+            .Take(MaxExceptionMessageLines)
+            .Reverse()
             .ToList();
-        return lines.Count > 0 ? string.Join("\n", lines) : null;
+        return (block.Count > 0 ? string.Join("\n", block) : null, complete);
     }
+
+    /// <summary>
+    /// The last <paramref name="maxLines"/> non-blank lines of Debug pane text, each cut to 1000 characters, and how
+    /// many earlier lines were left out. Module load and exit notices are dropped unless <paramref name="includeNotices"/>.
+    /// </summary>
+    public static (List<string> Lines, int Skipped) OutputLines(string? output, bool includeNotices, int maxLines)
+    {
+        var lines = Lines(output).Where(line => !string.IsNullOrWhiteSpace(line) && (includeNotices || !IsNotice(line))).ToList();
+        var kept = lines.TakeLast(maxLines)
+            .Select(line => line.Length > MaxOutputLineLength ? $"{line[..MaxOutputLineLength]}... ({line.Length} characters)" : line)
+            .ToList();
+        return (kept, lines.Count - kept.Count);
+    }
+
+    private static IEnumerable<string> Lines(string? output) => (output ?? "").Split('\n').Select(line => line.TrimEnd('\r'));
+
+    private static bool IsNotice(string line) => ModuleNotice().IsMatch(line) || ExitNotice().IsMatch(line);
 
     // "'app.exe' (Win32): Loaded 'C:\Windows\System32\ntdll.dll'." in any UI language.
     [GeneratedRegex(@"^'[^']+' \([^)]+\): ")]

@@ -69,6 +69,7 @@ Then copy the `plugin/skills/vs-cpp-debug` folder to `%USERPROFILE%\.claude\skil
 | `vs_continue` | Continues from break mode |
 | `vs_get_state` | Current mode and stop location |
 | `vs_get_call_stack` | Call stack of the current thread in break mode: function, file, line and module of each frame, up to 100 frames |
+| `vs_get_debug_output` | New lines of the Debug output pane: the program's `OutputDebugString` text and debugger messages, up to 1000 lines |
 | `vs_stop_debugging` | Stops debugging (Shift+F5) |
 
 Debugger modes: `design` (not debugging), `run`, `break`.
@@ -91,12 +92,15 @@ Open the solution in VS and ask Claude, for example: "Set a breakpoint at the st
 
 `samples/ExceptionDemo` stops the debugger in other ways. The scenario is the command argument (project properties, Debugging, Command Arguments): `null`, `null-handled`, `debugbreak`, `debugbreak-api`, `int3` (x86 platform only), `throw`, `throw-caught`, `assert`, `out-of-range`, `stack-overflow`. All of them were tested in both VS versions; the results are in the plans for [exceptions](Plans/exceptions-debugbreak-assert.md) and [the call stack](Plans/call-stack.md).
 
+`samples/InspectDemo` writes debug output (`output`), holds variables of many types (`values`) and compares optimized and unoptimized code in the Release configuration (`optimize`). The results are in [the plan](Plans/debug-output-variables-optimize.md).
+
 ## Limitations
 
 - **VS modal dialogs block automation.** The server reports "busy and rejected the call"; close the dialog in VS.
 - **Build before start.** With `build: false`, an out-of-date project makes VS show an "out of date" dialog.
 - **A failed `assert` does not stop the debugger.** The C runtime shows a dialog in the program instead; a function breakpoint on `_wassert` stops before it.
-- **The exception message comes from the Debug output pane** and follows the VS UI language: automation exposes no other details of native exceptions.
+- **The exception message comes from the Debug output pane** and follows the VS UI language: automation exposes no other details of native exceptions. A line the program wrote right before the stop can precede it.
+- **Console output is not available.** `printf` and `std::cout` go to the console window; only `OutputDebugString` text reaches the Debug output pane.
 - **Not in the MVP:** inspecting variables, evaluating expressions, call stacks of other threads, stepping, attaching to a process.
 
 ## Security
@@ -104,7 +108,7 @@ Open the solution in VS and ask Claude, for example: "Set a breakpoint at the st
 - The server talks only to Claude Code over stdin/stdout and to the local VS over COM. It opens no network ports and makes no network connections itself.
 - The server rejects network paths (`\\server\share\…`) and device paths (`\\?\…`, `\\.\…`) before touching the file: checking a file on someone else's server can send it your Windows credentials. Mapped drives with a drive letter work.
 - `vs_start_debugging` builds and runs the startup project with your privileges, and build events and MSBuild tasks can run any command. Debug only trusted solutions; debug other people's projects in a separate virtual machine. Do not run VS as administrator.
-- Tool results go to Claude: solution and file paths, process, function and module names, breakpoint conditions, build error text, exception messages. Do not use the server with code that must not be sent to your model provider.
+- Tool results go to Claude: solution and file paths, process, function and module names, breakpoint conditions, build error text, exception messages, the program's debug output. Do not use the server with code that must not be sent to your model provider.
 - NuGet package versions and hashes are pinned by the lock file, see [Build](#build).
 
 ## Layout
@@ -117,6 +121,7 @@ src/VsDebugMcp/          MCP server (C#, .NET 10, ModelContextProtocol SDK)
 tests/VsDebugMcp.Tests/  unit tests (no VS needed)
 samples/BreakpointDemo/  C++ project for manual testing
 samples/ExceptionDemo/   C++ project with exceptions, __debugbreak and assert
+samples/InspectDemo/     C++ project with debug output, variables and optimized code
 plugin/                  Claude Code plugin: skill, .mcp.json, server/ after the build
 Plans/                   plans
 ```

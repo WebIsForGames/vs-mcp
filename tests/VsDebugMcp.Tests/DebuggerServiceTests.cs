@@ -21,4 +21,13 @@ public class DebuggerServiceTests
     [InlineData(1000, 100)]
     public void ClampsStackFrames(int requestedFrames, int expectedFrames) =>
         Assert.Equal(expectedFrames, DebuggerService.ClampStackFrames(requestedFrames));
+
+    [Theory]
+    [InlineData(-5, 1)]
+    [InlineData(0, 1)]
+    [InlineData(100, 100)]
+    [InlineData(1000, 1000)]
+    [InlineData(5000, 1000)]
+    public void ClampsOutputLines(int requestedLines, int expectedLines) =>
+        Assert.Equal(expectedLines, DebuggerService.ClampOutputLines(requestedLines));
 }

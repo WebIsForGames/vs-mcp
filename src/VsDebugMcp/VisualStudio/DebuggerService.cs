@@ -11,6 +11,8 @@ public sealed class DebuggerService(VsSession session)
     public const int MaxWaitSeconds = 300;
     public const int DefaultStackFrames = 20;
     public const int MaxStackFrames = 100;
+    public const int DefaultOutputLines = 100;
+    public const int MaxOutputLines = 1000;
 
     private const int MaxReportedBuildErrors = 10;
     private static readonly TimeSpan WaitPollInterval = TimeSpan.FromMilliseconds(200);
@@ -25,6 +27,8 @@ public sealed class DebuggerService(VsSession session)
     public static TimeSpan ClampWaitTimeout(int seconds) => TimeSpan.FromSeconds(Math.Clamp(seconds, 1, MaxWaitSeconds));
 
     public static int ClampStackFrames(int frames) => Math.Clamp(frames, 1, MaxStackFrames);
+
+    public static int ClampOutputLines(int lines) => Math.Clamp(lines, 1, MaxOutputLines);
 
     public Task<BreakpointInfo> SetBreakpointAsync(string? file, int? line, string? function, string? condition)
     {
@@ -194,6 +198,17 @@ public sealed class DebuggerService(VsSession session)
         return DebuggerSnapshot.CaptureCallStack(debugger, ClampStackFrames(maxFrames));
     });
 
+    public Task<DebugOutput> GetDebugOutputAsync(bool fromStart, bool includeNotices, int maxLines) => session.RunAsync(vs =>
+    {
+        if (vs.Monitor.ReadNewOutput(fromStart) is not { } text)
+        {
+            return new DebugOutput([], 0, "Visual Studio does not expose the Debug output pane yet; it does a few seconds after the first output. Call again later.");
+        }
+
+        var (lines, skipped) = DebuggerText.OutputLines(text, includeNotices, ClampOutputLines(maxLines));
+        return new DebugOutput(lines, skipped);
+    });
+
     public async Task<DebuggerState> StopAsync(CancellationToken cancellationToken)
     {
         var instance = await session.ResolveAsync();
@@ -276,11 +291,11 @@ public sealed class DebuggerService(VsSession session)
         var (message, _) = await PollUntilAsync(
             instance,
             vs => DebuggerText.ExceptionMessage(vs.Monitor.ReadOutput()),
-            text => text is not null,
+            text => text.Complete,
             ExceptionMessageTimeout,
             TransitionPollInterval,
             cancellationToken);
-        return state with { ExceptionMessage = message };
+        return state with { ExceptionMessage = message.Message };
     }
 
     private static void RequireBreakMode(Debugger debugger, string tool)
